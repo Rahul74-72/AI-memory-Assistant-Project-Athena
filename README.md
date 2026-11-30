@@ -104,6 +104,10 @@ Virtual environments, Git metadata, previous backups, and large model weights ar
 Restore into a new directory with the server stopped, verify `BACKUP-MANIFEST.json`, reinstall dependencies,
 and restore/download model weights separately. Never upload these backups to a public repository.
 
+For focused retrieval checks and database-isolation details, see the
+[retrieval testing guide](docs/RETRIEVAL_TESTING.md). For ranking and user-scoping
+behavior, see the [retrieval contract](docs/RETRIEVAL.md).
+
 ## Project Structure
 
 ```text
