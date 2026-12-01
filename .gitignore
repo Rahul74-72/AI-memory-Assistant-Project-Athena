@@ -13,6 +13,16 @@ env/
 *.db
 *.sqlite
 *.sqlite3
+# SQLite transaction sidecars can contain private memory data
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 
 # Environment variables
 .env
