@@ -1,6 +1,7 @@
 """All object lookups are scoped by the authenticated user, including downloads."""
 import json
 import re
+from app.utils.clock import utc_now
 from datetime import datetime
 from typing import Literal
 
@@ -14,7 +15,7 @@ from app.database.database import get_db
 from app.database.models import Memory, Conversation, ImageMemory, CodeDocument, TrainingExample, User
 from app.learning import contains_secret, export_examples
 from app.llm.ollama_client import OllamaClient, ModelUnavailable
-from app.media import clean_image, transcribe
+from app.media import clean_image, transcribe, warm_voice
 from app.settings import MAX_UPLOAD, VISION_MODEL
 
 router = APIRouter()
@@ -30,10 +31,13 @@ def owned(db, model, row_id, user_id):
 @router.get("/memories")
 def memories(user: User = Depends(get_current_user), db: Session = Depends(get_db),
              history: bool = False, offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=200)):
-    statement = select(Memory).where(Memory.user_id == user.id)
+    statement = select(
+        Memory.id, Memory.relation, Memory.value, Memory.active,
+        Memory.valid_from, Memory.valid_to, Memory.archive_reason,
+    ).where(Memory.user_id == user.id)
     if not history:
         statement = statement.where(Memory.active.is_(True), Memory.lifecycle_state != "archived")
-    rows = db.scalars(statement.order_by(Memory.id.desc()).offset(offset).limit(limit)).all()
+    rows = db.execute(statement.order_by(Memory.id.desc()).offset(offset).limit(limit)).all()
     return [{"id": m.id, "relation": m.relation, "value": m.value, "active": m.active,
              "valid_from": m.valid_from, "valid_to": m.valid_to, "archive_reason": m.archive_reason} for m in rows]
 
@@ -42,13 +46,13 @@ def memories(user: User = Depends(get_current_user), db: Session = Depends(get_d
 def forget(memory_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     memory = owned(db, Memory, memory_id, user.id)
     memory.active, memory.lifecycle_state, memory.archive_reason = False, "archived", "forgotten"
-    memory.updated_at = datetime.utcnow()
+    memory.updated_at = utc_now()
     db.commit()
 
 
 @router.get("/conversations")
 def conversations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.scalars(select(Conversation).where(Conversation.user_id == user.id)
+    rows = db.execute(select(Conversation.speaker, Conversation.message).where(Conversation.user_id == user.id)
                       .order_by(Conversation.id.desc()).limit(100)).all()
     return [{"speaker": m.speaker, "message": m.message} for m in reversed(rows)]
 
@@ -118,10 +122,17 @@ def ask_images(question: Question, user: User = Depends(get_current_user), db: S
     return {"response": reply, "image_ids": [r.id for r in ranked]}
 
 
+@router.post("/voice/prepare")
+def prepare_voice(user: User = Depends(get_current_user)):
+    warm_voice()
+    return {"status": "checked"}
+
+
 @router.post("/voice/transcribe")
-def voice(file: UploadFile = File(...), user: User = Depends(get_current_user)):
+def voice(file: UploadFile = File(...), language: Literal["auto", "en", "hi"] = Form("auto"),
+          hints: str = Form("", max_length=160), user: User = Depends(get_current_user)):
     try:
-        return transcribe(file.file.read(MAX_UPLOAD+1))
+        return transcribe(file.file.read(MAX_UPLOAD+1), language, hints)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except RuntimeError as exc:

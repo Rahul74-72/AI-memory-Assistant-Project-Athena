@@ -94,6 +94,12 @@ def health():
     return {"status": "ok", "service": "Project Athena API"}
 
 
+@app.get("/models/status")
+def model_status(current_user: User = Depends(get_current_user)):
+    from app.model_status import inventory
+    return inventory()
+
+
 @app.get("/about")
 def about():
     return {

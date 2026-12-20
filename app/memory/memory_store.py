@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 from sqlalchemy import select
@@ -70,7 +71,7 @@ class MemoryStore:
                     "valid_from must be a timezone-naive UTC datetime"
                 )
 
-        recorded_at = datetime.utcnow()
+        recorded_at = utc_now()
         fact_valid_from = (
             valid_from
             if valid_from is not None
@@ -82,21 +83,6 @@ class MemoryStore:
             relation=relation,
             value=value,
             importance=importance
-        )
-
-        # Create natural-language memory representation
-        memory_text = memory_to_text(
-            subject,
-            relation,
-            value
-        )
-
-        # Create embedding
-        embedding = self.embedding_manager.create_embedding(
-            memory_text
-        )
-        embedding_json = self.embedding_manager.serialize(
-            embedding
         )
 
         # Find existing active memories for this subject/relation
@@ -138,26 +124,31 @@ Memory.subject == subject,
                         "the current fact's validity start"
                     )
 
+        # A repeated fact needs no model call. Preserve repair of missing vectors.
+        existing = [m for m in existing_memories
+                    if m.value.strip().lower() == normalized_value]
+        same = (max(existing, key=lambda m: m.updated_at or datetime.min)
+                if existing and relation in single_value_relations
+                else next(iter(existing), None))
+        if same is not None and same.embedding:
+            embedding_json = same.embedding
+        else:
+            text = memory_to_text(subject, relation, value)
+            embedding_json = self.embedding_manager.serialize(
+                self.embedding_manager.create_embedding(text)
+            )
+
         # -------------------------------------------------
         # Multi-value relation
         # -------------------------------------------------
         if relation not in single_value_relations:
-            for memory in existing_memories:
-                if memory.value.strip().lower() == normalized_value:
-                    if not memory.embedding:
-                        memory.embedding = embedding_json
-                        memory.updated_at = recorded_at
-                        self._commit()
-
-                        return {
-                            "action": "updated_embedding",
-                            "memory": memory
-                        }
-
-                    return {
-                        "action": "duplicate",
-                        "memory": memory
-                    }
+            if same is not None:
+                if not same.embedding:
+                    same.embedding = embedding_json
+                    same.updated_at = recorded_at
+                    self._commit()
+                    return {"action": "updated_embedding", "memory": same}
+                return {"action": "duplicate", "memory": same}
 
             memory = Memory(
 
@@ -186,22 +177,8 @@ Memory.subject == subject,
         # -------------------------------------------------
         # Single-value relation
         # -------------------------------------------------
-        matching_memories = [
-            memory
-            for memory in existing_memories
-            if memory.value.strip().lower() == normalized_value
-        ]
-
-        # -------------------------------------------------
-        # Same value already exists
-        # -------------------------------------------------
-        if matching_memories:
-            current_memory = max(
-                matching_memories,
-                key=lambda memory: (
-                    memory.updated_at or datetime.min
-                )
-            )
+        if same is not None:
+            current_memory = same
             archived_count = 0
 
             # Archive conflicting active values
@@ -381,7 +358,7 @@ Memory.subject == subject,
         memory.active = False
         memory.lifecycle_state = "archived"
         memory.archive_reason = "forgotten"
-        memory.updated_at = datetime.utcnow()
+        memory.updated_at = utc_now()
 
         forgotten.append(memory)
 
@@ -413,7 +390,7 @@ Memory.subject == subject,
             memory.active = False
             memory.lifecycle_state = "archived"
             memory.archive_reason = "forgotten"
-            memory.updated_at = datetime.utcnow()
+            memory.updated_at = utc_now()
 
         if memories:
             self._commit()
@@ -430,20 +407,7 @@ Memory.subject == subject,
         threshold=0.20
     ):
 
-        # -----------------------------------------
-        # Create query embedding
-        # -----------------------------------------
-
-        query_embedding = (
-            self.embedding_manager.create_embedding(
-                query
-            )
-        )
-
-        # -----------------------------------------
-        # Get active memories
-        # -----------------------------------------
-
+        query_embedding = None
         stmt = select(Memory).where(
             self._owner_filter(),
 Memory.active.is_(True)
@@ -641,7 +605,7 @@ Memory.active.is_(True)
         # Score memories
         # -----------------------------------------
 
-        now = datetime.utcnow()
+        now = utc_now()
 
         lifecycle_changed = False
 
@@ -673,6 +637,8 @@ Memory.active.is_(True)
 
                 continue
 
+            if query_embedding is None:
+                query_embedding = self.embedding_manager.create_embedding(query)
             memory_embedding = (
                 self.embedding_manager.deserialize(
                     memory.embedding
@@ -877,15 +843,6 @@ Memory.active.is_(True)
                     "lifecycle_penalty": lifecycle_penalty
                 })
 
-        # -----------------------------------------
-        # Save lifecycle changes
-        # -----------------------------------------
-
-        if lifecycle_changed:
-
-            self._commit()
-
-        # -----------------------------------------
         # Sort by final score
         # -----------------------------------------
 
@@ -913,7 +870,7 @@ Memory.active.is_(True)
                 current_time=now
             )
 
-        if final_results:
+        if final_results or lifecycle_changed:
 
             self._commit()
 
@@ -1196,9 +1153,7 @@ Memory.subject == subject,
         ):
             raise ValueError("top_k must be a positive integer")
 
-        query_embedding = (
-            self.embedding_manager.create_embedding(query)
-        )
+        query_embedding = None
 
         candidates = self.get_memories_overlapping_interval(
             start,
@@ -1213,6 +1168,8 @@ Memory.subject == subject,
             if not memory.embedding:
                 continue
 
+            if query_embedding is None:
+                query_embedding = self.embedding_manager.create_embedding(query)
             memory_embedding = (
                 self.embedding_manager.deserialize(
                     memory.embedding

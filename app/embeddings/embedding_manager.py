@@ -1,9 +1,15 @@
 import json
 import os
+from threading import Lock
+from pydantic_core import from_json
+from app.llm.ollama_client import ModelUnavailable
 
 import numpy as np
 
 from functools import lru_cache
+
+
+_model_lock = Lock()
 
 
 @lru_cache(maxsize=1)
@@ -25,7 +31,13 @@ class EmbeddingManager:
     def create_embedding(self, text):
 
         if self.model is None:
-            self.model = _model()
+            try:
+                with _model_lock:
+                    self.model = _model()
+            except OSError as exc:
+                raise ModelUnavailable(
+                    "Memory search needs MiniLM. Finish model setup and try again."
+                ) from exc
         embedding = self.model.encode(
             text,
             normalize_embeddings=True
@@ -39,7 +51,7 @@ class EmbeddingManager:
 
     def deserialize(self, embedding):
 
-        return json.loads(embedding)
+        return from_json(embedding)
 
     def similarity(self, embedding1, embedding2):
 

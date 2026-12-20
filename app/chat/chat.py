@@ -321,14 +321,8 @@ class ChatEngine:
             conversation_lines
         )
 
-        if (
-            self.is_memory_question(user_message)
-            or self.extract_historical_date(user_message) is not None
-            ):
-            historical_date = self.extract_historical_date(
-                user_message
-            )
-
+        historical_date = self.extract_historical_date(user_message)
+        if self.is_memory_question(user_message) or historical_date is not None:
             if historical_date is not None:
                 start, end = historical_date
                 question_lower = user_message.lower()

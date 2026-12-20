@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 from sqlalchemy import Boolean
@@ -33,7 +34,7 @@ class User(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
+        default=utc_now,
         nullable=False,
     )
 
@@ -59,7 +60,7 @@ class Conversation(Base):
 
     timestamp: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow
+        default=utc_now
     )
 
     speaker: Mapped[str] = mapped_column(
@@ -141,13 +142,13 @@ class Memory(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow
+        default=utc_now
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow
+        default=utc_now,
+        onupdate=utc_now
     )
 
     valid_from: Mapped[datetime | None] = mapped_column(
@@ -186,7 +187,7 @@ class ImageMemory(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     caption: Mapped[str] = mapped_column(Text)
     image: Mapped[bytes] = mapped_column(LargeBinary)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class TrainingExample(Base):
@@ -197,7 +198,7 @@ class TrainingExample(Base):
     answer: Mapped[str] = mapped_column(Text)
     approved: Mapped[bool] = mapped_column(default=False)
     level: Mapped[str] = mapped_column(String(20), default="beginner")
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class CodeDocument(Base):
@@ -206,7 +207,7 @@ class CodeDocument(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     content: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class UserSecurity(Base):

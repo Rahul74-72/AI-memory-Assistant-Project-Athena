@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 
@@ -53,7 +54,7 @@ class MemoryDecay:
 
         if current_time is None:
 
-            current_time = datetime.utcnow()
+            current_time = utc_now()
 
         age_days = (
             current_time - updated_at

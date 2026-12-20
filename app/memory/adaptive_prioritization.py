@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 from sqlalchemy import select
@@ -63,7 +64,7 @@ class AdaptiveMemoryPrioritization:
 
         if current_time is None:
 
-            current_time = datetime.utcnow()
+            current_time = utc_now()
 
         # -----------------------------------------
         # Base importance
@@ -164,7 +165,7 @@ class AdaptiveMemoryPrioritization:
             limit=limit
         )
 
-        current_time = datetime.utcnow()
+        current_time = utc_now()
 
         results = []
 

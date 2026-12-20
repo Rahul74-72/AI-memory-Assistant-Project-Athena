@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 
@@ -24,7 +25,7 @@ class MemoryLifecycle:
     ):
 
         if current_time is None:
-            current_time = datetime.utcnow()
+            current_time = utc_now()
 
         combined_strength = (
             effective_importance / 10

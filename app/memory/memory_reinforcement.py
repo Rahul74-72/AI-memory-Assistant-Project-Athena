@@ -1,3 +1,4 @@
+from app.utils.clock import utc_now
 from datetime import datetime
 
 
@@ -20,7 +21,7 @@ class MemoryReinforcement:
 
         if current_time is None:
 
-            current_time = datetime.utcnow()
+            current_time = utc_now()
 
         if retrieval_count <= 0:
 
@@ -86,7 +87,7 @@ class MemoryReinforcement:
 
         if current_time is None:
 
-            current_time = datetime.utcnow()
+            current_time = utc_now()
 
         memory.retrieval_count += 1
 
